@@ -1,157 +1,190 @@
-# منصة المراقبة والإدارة المركزية للشبكات
+# 🌐 Central Network Monitoring & Management Platform
+
 **Central Network Monitoring System**
 
-واجهة ويب (Frontend فقط) تتصل مباشرة بخادم Zabbix عبر Zabbix API باستخدام JSON-RPC 2.0 وFetch.
-مبنية بـ HTML5 وCSS3 وVanilla JavaScript، دون أي مكتبة خارجية أو Backend أو خطوة بناء، وتعمل في الشبكات المعزولة عن الإنترنت.
+A frontend-only web interface that connects directly to a Zabbix server via the Zabbix API using JSON-RPC 2.0 and `Fetch`.
+Built with HTML5, CSS3, and Vanilla JavaScript, with no external libraries, backend, or build step, and works in air-gapped (internet-isolated) networks.
 
 ---
 
-## 1. التشغيل
+## 🚀 1. Running the Application
 
-| الطريقة | الخطوات |
-|---|---|
-| للتجربة | فك الضغط وافتح `index.html` في المتصفح مباشرة. |
-| للإنتاج (موصى به) | انسخ المجلد إلى خادم ويب ثابت (Nginx / Apache / IIS) يعمل عبر **HTTPS**. |
+| Method | Steps |
+| --- | --- |
+| For Testing | Extract the archive and open `index.html` directly in your browser. |
+| For Production (Recommended) | Copy the folder to a static web server (Nginx / Apache / IIS) running over **HTTPS**. |
 
-ثم من صفحة **إعدادات الاتصال**:
+Then, from the **Connection Settings** page:
 
-1. `Zabbix Server URL`: مثل `https://zabbix.example.gov/zabbix` (يضاف `api_jsonrpc.php` تلقائياً).
+1. `Zabbix Server URL`: e.g., `[https://zabbix.example.gov/zabbix](https://zabbix.example.gov/zabbix)` (`api_jsonrpc.php` is appended automatically).
 2. `API Token`.
-3. `إصدار Zabbix`: اتركه "اكتشاف تلقائي". يُعتمد دائماً الإصدار الذي يعيده الخادم.
-4. اضغط **Test Connection**. تظهر خطوات الاختبار الفعلية، ثم معلومات الخادم.
+3. `Zabbix Version`: Leave as "Auto-detect". The version returned by the server is always used.
+4. Click **Test Connection**. Actual test steps will be displayed, followed by server information.
 
-> استخدمنا سكربتات تقليدية بدل ES Modules عمداً، لأن المتصفحات تمنع تحميل الوحدات عند فتح الملف بصيغة `file://`.
+> 💡 Traditional scripts were deliberately used instead of ES Modules because browsers block module loading when opening files via the `file://` protocol.
 
-## 2. إعداد خادم Zabbix
+---
 
-### حساب المراقبة والتوكن
-1. أنشئ **مستخدماً مخصصاً** ودوراً بأقل الصلاحيات. **لا تستخدم Super Admin.**
+## ⚙️ 2. Zabbix Server Setup
 
-| الحاجة | نوع المستخدم المقترح |
-|---|---|
-| مشاهدة فقط | User، بصلاحية قراءة على مجموعات الأجهزة المطلوبة |
-| إدارة الأجهزة + API Explorer | Admin، بصلاحية قراءة/كتابة على مجموعات محددة |
-| إدارة المستخدمين والأدوار والوكلاء | تتطلب في Zabbix حساب Super Admin. الأفضل تنفيذها من واجهة Zabbix الرسمية |
+### 👤 Monitoring Account and Token
 
-2. من `Users → API tokens` أنشئ توكناً لهذا المستخدم **بتاريخ انتهاء**.
+1. Create a **dedicated user** and a role with minimum required privileges. **Do not use Super Admin.**
 
-### CORS
-ملف `api_jsonrpc.php` في الإصدارات 6.0 و7.0 و7.4 يرسل افتراضياً `Access-Control-Allow-Origin: *`، فغالباً لا تحتاج إلى ضبط شيء.
-إن كان أمامه Proxy أو WAF يحذف الترويسات فيجب السماح بـ `POST, OPTIONS` وبالترويستين `Content-Type, Authorization`.
-ولتقييد المصدر بصفحتك فقط (مثال يحتاج إلى مراجعة وتجربة على خادمك):
+| Requirement | Recommended User Type |
+| --- | --- |
+| View only | User, with Read permission on required host groups |
+| Host management + API Explorer | Admin, with Read/Write permissions on specific host groups |
+| Managing users, roles, and proxies | Requires a Super Admin account in Zabbix. Best performed via the official Zabbix UI |
+
+2. From `Users → API tokens`, generate a token for this user **with an expiration date**.
+
+### 🌍 CORS
+
+In Zabbix versions 6.0, 7.0, and 7.4, `api_jsonrpc.php` sends `Access-Control-Allow-Origin: *` by default, so you usually do not need to configure anything.
+If a Proxy or WAF in front of it strips headers, you must allow `POST, OPTIONS` methods and the `Content-Type, Authorization` headers.
+To restrict the origin strictly to your page (an example that requires review and testing on your server):
 
 ```nginx
-# داخل location الخاص بـ api_jsonrpc.php
+# Inside the location block for api_jsonrpc.php
 fastcgi_hide_header Access-Control-Allow-Origin;
 add_header Access-Control-Allow-Origin "https://noc.example.gov" always;
+
 ```
+
 ```apache
 <Files "api_jsonrpc.php">
     Header set Access-Control-Allow-Origin "https://noc.example.gov"
-    # إن كان Apache يحذف ترويسة Authorization (الإصدار 6.4 وما بعده)
+    # If Apache strips the Authorization header (version 6.4 and later)
     CGIPassAuth On
 </Files>
-```
-فتح الصفحة من `file://` يعني أن مصدرها `null`، ولن يعمل بعد التقييد.
-
-### سياسة المحتوى (CSP)
-في `index.html` يسمح `connect-src` بأي خادم لأن العنوان يحدده المستخدم. عند النشر استبدل `http: https:` بعنوان خادمك.
-
-## 3. الأمان — قيود يجب فهمها
-
-- **لا يمكن إخفاء بيانات المصادقة إخفاءً آمناً تماماً في تطبيق Frontend.** يستطيع مستخدم الصفحة استخراج التوكن من أدوات المطور أثناء تشغيلها.
-- التوكن يبقى في ذاكرة الصفحة فقط: لا يوجد في الملفات، ولا يُحفظ في `localStorage`، ولا يُطبع في Console، ويُفقد عند إعادة التحميل.
-- المحفوظ في المتصفح تفضيلات فقط: عنوان الخادم، الإصدار، اللغة، الوضع، فترة التحديث، حد الجلب.
-- إخفاء الأزرار وقصر API Explorer على المدير **تسهيل في الواجهة وليس حماية**. الصلاحيات يفرضها خادم Zabbix.
-- كل عملية تعديل أو حذف تطلب تأكيداً، والحذف يطلب كتابة اسم الكائن.
-- بيانات الخادم تُعرض نصاً وليس HTML، وملفات CSV محمية من تفسير الخلايا كمعادلات.
-- في API Explorer تُخفى الأسرار من **الطلب** المعروض. أما **الاستجابة** فتظهر كما أرسلها الخادم (مثل `token.generate`).
-- إن احتجت إلى إخفاء التوكن فعلاً أو تسجيل دخول موحّد أو تدقيق مستقل، فهذا يتطلب Backend وسيطاً، وهو خارج نطاق المشروع.
-
-## 4. الصفحات
-
-| الصفحة | المحتوى | أهم الدوال |
-|---|---|---|
-| لوحة التحكم | إحصاءات، بطاقات الأنواع، رسوم، آخر الأحداث والأعطال | `host.get` `problem.get` `trigger.get` `event.get` |
-| الأجهزة (8 أنواع) | عرض، بحث، تصفية، إضافة، تعديل، حذف، صفحة جهاز بالمؤشرات وتاريخ الأعطال | `host.*` `hostinterface.*` `item.get` |
-| مركز الأعطال | النشطة والسابقة، التصنيف بالخطورة، التفاصيل، الإقرار والإغلاق | `problem.get` `event.acknowledge` |
-| الأحداث | سجل مع الإقرارات وتصدير CSV | `event.get` |
-| الأداء | CPU، RAM، Disk، الحركة، المنافذ، فقدان الحزم، التوفر، زمن الاستجابة، وأي عنصر رقمي | `item.get` `history.get` `trend.get` |
-| التقارير | الأجهزة، الأعطال، الانقطاع، الشبكة، الخوادم، حسب فترة. CSV وطباعة/PDF | |
-| إدارة Zabbix | المجموعات، القوالب، العناصر، المشغّلات، السجل، الإقرارات، الاكتشاف، الخرائط، الرسوم، اللوحات، المستخدمون، الرموز، المجموعات، الأدوار، الإجراءات، الصيانة، الوكلاء، وسائط الإشعار، SLA، الخدمات، التصدير والاستيراد | دوال كل مجموعة |
-| API Explorer | كل الدوال مصنفة، المعاملات، التنفيذ، الطلب والاستجابة، النسخ | `NOC.api.exchange` |
-
-### تصنيف الأجهزة
-Zabbix لا يملك حقل "نوع الجهاز"، لذلك يُحدد النوع بالترتيب:
-1. وسم الجهاز `device_type` بإحدى القيم: `router` `switch` `camera` `nvr` `server` `ap` `ups` `other` (**الأدق**، ويُضاف تلقائياً عند الإضافة والتعديل من هذه الواجهة).
-2. حقل النوع في الجرد (Inventory).
-3. كلمات في أسماء المجموعات ثم القوالب ثم الجهاز. يظهر بجانبه `≈` لأنه تقديري.
-
-### مصادر الرسوم
-تُكتشف العناصر من مفاتيح القوالب القياسية (`system.cpu.util`، `vm.memory.*`، `vfs.fs.*`، `net.if.in/out`، `icmpping*` وغيرها). إن لم يوجد عنصر لمقياس تذكر الصفحة ذلك ولا تعرض بيانات بديلة.
-حتى 24 ساعة يُستخدم History، ولأكثر من ذلك Trends مع استكمال أحدث ساعة من History.
-
-## 5. فروق الإصدارات
-
-| الموضوع | المعالجة |
-|---|---|
-| المصادقة | خاصية `auth` قبل 6.4، وترويسة `Authorization` من 6.4 (أزيلت `auth` في 7.2) |
-| مجموعات الأجهزة | `selectGroups` قبل 6.2، و`selectHostGroups` بعدها، و`templategroup` من 6.2 |
-| الوكلاء | تغيرت أسماء الحقول في 7.0 |
-| Applications | أزيلت من 5.4، وتعرض الصفحة وسوم العناصر بدلاً منها |
-| توفر الدوال | عند الاتصال تُرسل دفعة **دون مصادقة**؛ يرفضها الخادم قبل التنفيذ، ويُستنتج من نوع الرفض وجود كل دالة |
-
-## 6. هيكل الملفات
 
 ```
+
+Opening the page via `file://` sets its origin to `null`, which will stop working once origin restrictions are applied.
+
+### 🛡️ Content Security Policy (CSP)
+
+In `index.html`, `connect-src` allows any server because the URL is user-defined. When deploying to production, replace `http: https:` with your specific server URL.
+
+---
+
+## 🔒 3. Security — Limitations to Understand
+
+* **Authentication credentials cannot be completely hidden securely in a Frontend application.** A user of the page can extract the token from browser developer tools while it is running.
+* The token stays in page memory only: it is not stored in files, not saved to `localStorage`, never logged to the Console, and is cleared upon page reload.
+* Only preferences are saved in the browser: server URL, version, language, theme mode, refresh interval, and fetch limit.
+* Hiding buttons and restricting API Explorer to Admins are **UI conveniences, not security enforcement**. Permissions are enforced by the Zabbix server.
+* Every modification or deletion operation requires confirmation, and deletion requires typing the exact object name.
+* Server data is rendered as plain text rather than HTML, and CSV exports are protected against formula injection.
+* In API Explorer, secrets are masked in the displayed **Request**. However, the **Response** is shown exactly as returned by the server (such as `token.generate`).
+* If you genuinely need to hide the token, support Single Sign-On (SSO), or maintain independent audit logs, an intermediary Backend is required, which is outside the scope of this project.
+
+---
+
+## 📄 4. Pages
+
+| Page | Content | Key Methods |
+| --- | --- | --- |
+| Dashboard | Statistics, device type cards, charts, recent events and problems | `host.get` `problem.get` `trigger.get` `event.get` |
+| Devices (8 types) | View, search, filter, add, edit, delete, host detail page with metrics and problem history | `host.*` `hostinterface.*` `item.get` |
+| Problem Center | Active and resolved problems, severity filtering, details, acknowledge and close | `problem.get` `event.acknowledge` |
+| Events | Event log with acknowledgments and CSV export | `event.get` |
+| Performance | CPU, RAM, Disk, traffic, interfaces, packet loss, availability, response time, and any numeric item | `item.get` `history.get` `trend.get` |
+| Reports | Hosts, problems, downtime, network, servers, by time period. CSV and Print/PDF |  |
+| Zabbix Administration | Host groups, templates, items, triggers, history, acknowledgments, discovery, maps, graphs, dashboards, users, tokens, user groups, roles, actions, maintenance, proxies, media types, SLA, services, export and import | Methods per group |
+| API Explorer | All methods categorized, parameters, execution, request & response inspection, copy | `NOC.api.exchange` |
+
+### 🏷️ Device Classification
+
+Zabbix does not have a native "device type" field, so the type is determined in the following order:
+
+1. Host tag `device_type` with one of the values: `router` `switch` `camera` `nvr` `server` `ap` `ups` `other` (**most accurate**, automatically added when creating or editing devices from this interface).
+2. The Type field in Inventory.
+3. Keywords in host group names, then template names, then host names. Displayed with `≈` next to it to indicate it is an estimate.
+
+### 📊 Chart Data Sources
+
+Items are discovered using standard template keys (`system.cpu.util`, `vm.memory.*`, `vfs.fs.*`, `net.if.in/out`, `icmpping*`, etc.). If no item exists for a metric, the page states this rather than displaying placeholder data.
+Up to 24 hours uses `History`; longer periods use `Trends` supplemented with the most recent hour from `History`.
+
+---
+
+## 🔄 5. Version Differences
+
+| Topic | Handling |
+| --- | --- |
+| Authentication | `auth` property prior to 6.4, and `Authorization` header starting from 6.4 (`auth` removed in 7.2) |
+| Host Groups | `selectGroups` prior to 6.2, `selectHostGroups` thereafter, and `templategroup` starting from 6.2 |
+| Proxies | Field names changed in 7.0 |
+| Applications | Removed in 5.4; the page displays item tags instead |
+| Method Availability | Upon connection, an **unauthenticated** batch request is sent; the server rejects it before execution, and method existence is inferred from the rejection type |
+
+---
+
+## 📁 6. File Structure
+
+```text
 network-monitoring/
 ├── index.html
 ├── css/          style.css · dashboard.css · responsive.css
 ├── js/
-│   ├── app.js            الهيكل والتوجيه والتحديث التلقائي
-│   ├── zabbix-api.js     عميل JSON-RPC المركزي
-│   ├── api-catalog.js    دليل الدوال
-│   ├── connection.js     الجلسة وصفحة الاتصال
-│   ├── data.js           منطق مشترك (التصنيف، الحالة، فروق الإصدارات)
+│   ├── app.js            Layout, routing, and auto-refresh
+│   ├── zabbix-api.js     Central JSON-RPC client
+│   ├── api-catalog.js    Method catalog
+│   ├── connection.js     Session and connection page
+│   ├── data.js           Shared logic (classification, status, version differences)
 │   ├── i18n.js · ui.js · charts.js
 │   ├── dashboard.js · hosts.js · problems.js · events.js
 │   ├── graphs.js · reports.js · resources.js · api-explorer.js
 ├── assets/       images/ · icons/ · logo/
 └── README.md
+
 ```
 
-استخدام العميل من أي ملف:
+Using the API client from any file:
+
 ```js
 const hosts = await NOC.api.call('host.get', { output: ['hostid', 'name'] });
+
 ```
 
-## 7. الشعار
-الملف `assets/logo/logo.png` **مساحة محجوزة وليس الشعار النهائي**. استبدله بشعارك بالاسم نفسه.
+---
 
-## 8. ما اختُبر وما لم يُختبر
+## 🎨 7. Logo
 
-**اختُبر** (متصفح Chromium) مقابل Zabbix API حقيقي مبني من المصدر الرسمي للإصدارات **6.0.50 و7.0.33 و7.4.17** مع PostgreSQL وبيانات اختبارية:
-فتح كل الصفحات، إضافة وتعديل وحذف جهاز ومجموعة، تعديلات على الصيانة والخدمات وSLA والمستخدمين ووسائط الإشعار، التصدير والاستيراد، التقارير وCSV، API Explorer، حسابا User وAdmin، توكن خاطئ ومنتهٍ، انقطاع الخادم، التحديث التلقائي، العربية والإنجليزية، الوضعان، وقياسات الهاتف والجهاز اللوحي، والتشغيل من `file://`.
-جمع البيانات الحي والإقرار والإغلاق اختُبرت على **7.0** فقط (الإصدار الوحيد الذي شُغّل معه Zabbix server وagent).
+The file `assets/logo/logo.png` is a **placeholder and not the final logo**. Replace it with your logo using the same filename.
 
-**لم يُختبر:** الإصداران 6.4 و7.2، متصفحا Firefox وSafari، إعدادات HTTPS وCORS وApache أعلاه، الأداء مع آلاف الأجهزة، ولم تُنفّذ كل دالة من دوال API على حدة.
+---
 
-## 9. حدود معروفة
+## 🧪 8. What Was Tested and Untested
 
-- نموذج إدخال مرئي متوفر **للأجهزة** و**إقرار المشكلات**. بقية المجموعات تُضاف وتُعدّل عبر **محرر JSON** بقوالب جاهزة.
-- لا يوجد محرر مرئي للخرائط أو لوحات Zabbix. عرض الخريطة تخطيطي دون صور الأيقونات.
-- القوائم تجلب حتى 1000 سجل افتراضياً (قابل للتغيير من الخيارات المتقدمة)، ويظهر تنبيه عند بلوغ الحد.
-- تقريرا الشبكة والخوادم محدودان بـ300 عنصر في المرة. اختر مجموعة لتضييق النطاق.
-- تقرير الانقطاع يعتمد على وجود مشغّلات مبنية على عناصر التوفر، ونسبة التوفر فيه تقديرية.
-- إظهار أزرار الإدارة يعتمد على نوع المستخدم. إن قيّد الدور دالةً محددة فسيظهر رفض الخادم عند التنفيذ.
-- أوصاف ومعاملات الدوال في المستكشف مختصرة. المرجع هو رابط التوثيق الرسمي لكل دالة.
+**Tested** (Chromium browser) against a live Zabbix API built from official source for versions **6.0.50, 7.0.33, and 7.4.17** with PostgreSQL and test data:
+Opening all pages, adding/editing/deleting hosts and host groups, modifications to maintenance, services, SLA, users, and media types, export and import, reports and CSV exports, API Explorer, User and Admin accounts, invalid and expired tokens, server disconnection, auto-refresh, Arabic and English languages, light and dark modes, mobile and tablet viewports, and running via `file://`.
+Live data collection, problem acknowledgment, and problem closing were tested on **7.0** only (the only version run alongside an active Zabbix server and agent).
 
-## 10. حل المشكلات
+**Untested:** Versions 6.4 and 7.2, Firefox and Safari browsers, the HTTPS/CORS/Apache configurations shown above, performance with thousands of devices, and executing every individual API method separately.
 
-| الرسالة | السبب المحتمل |
-|---|---|
-| تعذّر الوصول إلى الخادم | العنوان، توقف الخادم، شهادة TLS غير موثوقة (افتح الرابط مرة في المتصفح للتحقق)، أو CORS |
-| Mixed Content | الصفحة HTTPS والخادم HTTP |
-| Not authorized | توكن خاطئ أو منتهٍ أو معطل، أو خادم ويب يحذف ترويسة Authorization (جرّب "خاصية auth" قبل 7.2) |
-| No permissions to call | دور المستخدم لا يسمح بالدالة |
-| الأجهزة "غير معروف" | لا توجد فحوص على الواجهة (مثل أجهزة trapper أو ICMP فقط)؛ تعتمد الحالة على توفر الواجهة في Zabbix |
+---
+
+## ⚠️ 9. Known Limitations
+
+* Visual input forms are available for **Hosts** and **Problem Acknowledgments**. Other resource groups are added and edited via a **JSON editor** with pre-built templates.
+* There is no visual editor for Zabbix maps or dashboards. Map rendering is schematic without icon images.
+* Lists fetch up to 1,000 records by default (configurable under advanced options), displaying a warning when the limit is reached.
+* Network and Server reports are capped at 300 items at a time. Select a host group to narrow the scope.
+* The Outage/Downtime report relies on triggers built on availability items, and its availability percentage is an estimate.
+* Admin button visibility depends on the user type. If a role restricts a specific method, the server will return a permission error upon execution.
+* Method descriptions and parameters in the API Explorer are summarized. Refer to the official documentation link provided for each method.
+
+---
+
+## 🛠️ 10. Troubleshooting
+
+| Message | Possible Cause |
+| --- | --- |
+| Unable to reach server | Incorrect URL, server down, untrusted TLS certificate (open the URL once in the browser to verify), or CORS issue |
+| Mixed Content | The page is loaded over HTTPS while the server URL uses HTTP |
+| Not authorized | Invalid, expired, or disabled token, or the web server is stripping the `Authorization` header (try `"auth property"` for versions prior to 7.2) |
+| No permissions to call | The user's role does not permit calling this method |
+| Devices showing "Unknown" | No interface-based checks configured (e.g., trapper-only or ICMP-only devices); status depends on interface availability in Zabbix |
